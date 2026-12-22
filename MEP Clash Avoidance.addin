@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns><AddIn Type="Command"><Name>MEP Clash Avoidance</Name><Assembly>D:\2_Revit\6_Working\00. Revit_API\Project\MEP_Coor_MEP_ver1\bin\Release\MEP_Coor_Element_ver1.dll</Assembly><AddInId>4751a655-919c-40d4-a387-dac87d3f900a</AddInId><FullClassName>MEP_Coor_Element_ver1.MEP_Coor_Command</FullClassName><Text>MEP Clash Avoidance</Text><VendorId>HOLA</VendorId><VendorDescription>MEP clash avoidance</VendorDescription></AddIn></RevitAddIns>

@@ -1,0 +1,129 @@
+<Window x:Class="MEP_Coor_Element_ver1.UpDownTool.UpAndDown"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+ Title="MEP Clash Avoidance" Icon="/MEP_Coor_Element_ver1;component/Resources/Icons/MEP_Up-and_Down_ver1.png" Width="980" Height="960" MinWidth="880" MinHeight="720"
+ WindowStyle="None" ResizeMode="CanResize" WindowStartupLocation="CenterOwner"
+ Background="#F5F2EE" FontFamily="Segoe UI" FontSize="13" Closed="Window_Closed" StateChanged="Window_StateChanged">
+ <shell:WindowChrome.WindowChrome>
+  <shell:WindowChrome CaptionHeight="42" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0" UseAeroCaptionButtons="False"/>
+ </shell:WindowChrome.WindowChrome>
+ <Window.Resources>
+  <ResourceDictionary><ResourceDictionary.MergedDictionaries>
+   <ResourceDictionary Source="/MEP_Coor_Element_ver1;component/UpDownTool/ToolTheme.xaml"/>
+  </ResourceDictionary.MergedDictionaries></ResourceDictionary>
+ </Window.Resources>
+ <Border x:Name="windowBorder" BorderBrush="#C8BCAC" BorderThickness="1">
+ <Grid>
+  <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Grid Background="#D1C8BF">
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+    <Image Source="/MEP_Coor_Element_ver1;component/Resources/Icons/MEP_Up-and_Down_ver1.png" Width="36" Height="30" Stretch="Uniform" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <TextBlock Text="MEP Clash Avoidance" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+   </StackPanel>
+   <StackPanel Grid.Column="1" Orientation="Horizontal">
+    <Button Style="{StaticResource ChromeButton}" ToolTip="Minimize" AutomationProperties.Name="Minimize" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="Minimize_Click"><Path Data="M0,0 L12,0" Stroke="{StaticResource Ink}" StrokeThickness="1.2" Width="12" Height="1"/></Button>
+    <Button x:Name="maximizeButton" Style="{StaticResource ChromeButton}" ToolTip="Maximize" AutomationProperties.Name="Maximize" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="Maximize_Click"><Path x:Name="maximizeIcon" Data="M1,1 L11,1 11,10 1,10 Z" Stroke="{StaticResource Ink}" StrokeThickness="1.2" Fill="Transparent" Width="12" Height="11"/></Button>
+    <Button Style="{StaticResource ChromeButton}" ToolTip="Close" AutomationProperties.Name="Close" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="btnCancel_Click"><Path Data="M1,1 L11,11 M11,1 L1,11" Stroke="{StaticResource Ink}" StrokeThickness="1.3" Width="12" Height="12"/></Button>
+   </StackPanel>
+   <Border Height="1" Background="#C8BCAC" VerticalAlignment="Bottom"/>
+  </Grid>
+  <Grid Grid.Row="1" Margin="22,18">
+   <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <Grid x:Name="configurationPanel">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Margin="0,0,4,0">
+      <TextBlock Text="Vertical offsets" FontSize="26" FontWeight="SemiBold" Margin="0,0,0,5"/>
+      <TextBlock Text="AUTO · Duct / Pipe / Cable Tray / Conduit" Foreground="{StaticResource AccentDark}" Margin="0,0,0,18"/>
+      <Border Style="{StaticResource Card}" Padding="18"><StackPanel>
+       <TextBlock Text="OPERATION" Style="{StaticResource Field}"/>
+       <ComboBox x:Name="cbbOption" SelectionChanged="SelectionChanged" Margin="0,0,0,14"/>
+       <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <StackPanel><TextBlock Text="ANGLE" Style="{StaticResource Field}"/><ComboBox x:Name="cbbAngle" SelectionChanged="SelectionChanged"/></StackPanel>
+        <StackPanel Grid.Column="2"><TextBlock Text="OFFSET (mm)" Style="{StaticResource Field}"/><TextBox x:Name="tbOffset" Text="1000" TextChanged="OffsetChanged"/></StackPanel>
+       </Grid>
+       <StackPanel x:Name="customAnglePanel" Visibility="Collapsed" Margin="0,12,0,0"><TextBlock Text="CUSTOM ANGLE (0 &lt; degrees ≤ 90)" Style="{StaticResource Field}"/><TextBox x:Name="tbCustomAngle" Text="30" TextChanged="OffsetChanged"/></StackPanel>
+       <TextBlock Text="WORKFLOW" Style="{StaticResource Field}" Margin="0,16,0,7"/>
+       <ComboBox x:Name="cbbMode" SelectionChanged="SelectionChanged" Margin="0,0,0,14"/>
+       <CheckBox x:Name="useSelection" Content="Move: use current selection on first operation" Margin="0,0,0,12"/>
+       <CheckBox x:Name="rememberSettings" Content="Remember settings for next time" IsChecked="True"/>
+      </StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="18"><StackPanel>
+       <TextBlock Text="NAMED PRESETS" Style="{StaticResource Field}"/>
+       <ComboBox x:Name="cbbPreset" Style="{x:Null}" Height="44" Padding="9,6" IsEditable="True" IsTextSearchEnabled="False" ToolTip="Type a name to save; choose a preset and click Load."/>
+       <WrapPanel Margin="0,10,0,0">
+        <Button Content="Save" Click="SavePreset_Click" Style="{StaticResource SecondaryButton}" MinWidth="72" Padding="12,8" Margin="0,0,8,0"/>
+        <Button Content="Load" Click="LoadPreset_Click" Style="{StaticResource SecondaryButton}" MinWidth="72" Padding="12,8" Margin="0,0,8,0"/>
+        <Button Content="Delete" Click="DeletePreset_Click" Style="{StaticResource SecondaryButton}" MinWidth="72" Padding="12,8"/>
+       </WrapPanel>
+      </StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="14"><StackPanel>
+       <TextBlock Text="ROUTE PREVIEW" Style="{StaticResource Field}"/>
+       <TextBlock x:Name="previewTitle" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+       <Image x:Name="img" Height="80" Stretch="Uniform" Margin="0,10"/>
+       <TextBlock x:Name="previewLegend" Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap"/>
+       <TextBlock x:Name="hint" Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+      </StackPanel></Border>
+     </StackPanel>
+    </ScrollViewer>
+    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Margin="0,0,4,0">
+
+      <Border Style="{StaticResource Card}" Padding="18"><StackPanel>
+       <TextBlock Text="MODEL &amp; ROUTING OPTIONS" Style="{StaticResource Field}"/>
+       <TextBlock Text="ENABLED CATEGORIES" Style="{StaticResource Field}" Margin="0,10,0,8"/>
+       <WrapPanel Margin="0,0,0,12">
+        <CheckBox x:Name="enablePipe" Content="Pipe" IsChecked="True" Checked="CategoryChanged" Unchecked="CategoryChanged" Margin="0,0,18,8"/>
+        <CheckBox x:Name="enableConduit" Content="Conduit" IsChecked="True" Checked="CategoryChanged" Unchecked="CategoryChanged" Margin="0,0,18,8"/>
+        <CheckBox x:Name="enableTray" Content="Cable Tray" IsChecked="True" Checked="CategoryChanged" Unchecked="CategoryChanged" Margin="0,0,18,8"/>
+        <CheckBox x:Name="enableDuct" Content="Duct" IsChecked="True" Checked="CategoryChanged" Unchecked="CategoryChanged" Margin="0,0,0,8"/>
+       </WrapPanel>
+       <TextBlock Text="Only checked categories can be processed. Disabled selections report an error." FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+       <CheckBox x:Name="modelPreview" Content="Preview actual result before applying" IsChecked="True" Margin="0,4,0,12"/>
+       <CheckBox x:Name="autoFittings" Content="Move: include internal connected fittings" IsChecked="True" Margin="0,0,0,12"/>
+       <CheckBox x:Name="batchCut" Content="Cut: multiple parallel routes" Margin="0,0,0,14"/>
+       <TextBlock Text="MINIMUM STRAIGHT LENGTH (mm) · Cut" Style="{StaticResource Field}"/>
+       <TextBox x:Name="tbClearance" Text="25" ToolTip="Minimum length of each planned segment. Actual fitting fit is checked separately."/>
+       <TextBlock Text="ELEVATION MODE" Style="{StaticResource Field}" Margin="0,14,0,7"/>
+       <ComboBox x:Name="cbbElevation" SelectionChanged="SelectionChanged"/>
+       <StackPanel x:Name="targetPanel" Visibility="Collapsed" Margin="0,12,0,0">
+        <TextBlock Text="TARGET CENTERLINE Z (mm) · INTERNAL ORIGIN" Style="{StaticResource Field}"/>
+        <TextBox x:Name="tbTarget" Text="0" TextChanged="OffsetChanged"/>
+        <TextBlock Text="Cut: each middle segment reaches this Z. Move: route with lowest ID is the midpoint reference; the entire group shifts together. Up/Down is ignored in target mode." FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+       </StackPanel>
+      </StackPanel></Border>
+      <Border Style="{StaticResource Card}" Padding="18">
+       <Expander x:Name="advancedExpander" Header="Advanced · elbow per category" IsExpanded="False">
+        <StackPanel Margin="0,14,0,0">
+         <TextBlock Text="CUT ELBOW TYPES · CURRENT MODEL" Style="{StaticResource Field}"/>
+         <TextBlock x:Name="catalogStatus" Text="Use Refresh to read loaded elbow families." FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+         <Button Content="Refresh elbows from model" Click="RefreshElbows_Click" Style="{StaticResource SecondaryButton}" Padding="12,8" Margin="0,0,0,14"/>
+         <StackPanel x:Name="elbowPanel">
+          <TextBlock Text="PIPE" Style="{StaticResource Field}"/><ComboBox x:Name="elbowPipe" DisplayMemberPath="Label" SelectedValuePath="Key" Margin="0,0,0,12"/>
+          <TextBlock Text="CONDUIT" Style="{StaticResource Field}"/><ComboBox x:Name="elbowConduit" DisplayMemberPath="Label" SelectedValuePath="Key" Margin="0,0,0,12"/>
+          <TextBlock Text="CABLE TRAY · VERTICAL ELBOW" Style="{StaticResource Field}"/><ComboBox x:Name="elbowTray" DisplayMemberPath="Label" SelectedValuePath="Key" Margin="0,0,0,12"/>
+          <TextBlock Text="DUCT" Style="{StaticResource Field}"/><ComboBox x:Name="elbowDuct" DisplayMemberPath="Label" SelectedValuePath="Key" Margin="0,0,0,12"/>
+         </StackPanel>
+         <TextBlock Text="Auto uses existing routing. An explicit type must fit the route size and angle. No family is loaded automatically. Applies to new Cut elbows only." FontSize="11" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+        </StackPanel>
+       </Expander>
+      </Border>
+
+     </StackPanel>
+    </ScrollViewer>
+   </Grid>
+   <Grid Grid.Row="1" Margin="0,14,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="10"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Border x:Name="statusCard" Background="#E8E2DA" BorderBrush="#DDD6CE" BorderThickness="1" CornerRadius="9" Padding="10,8" Margin="0,0,16,0" VerticalAlignment="Center">
+     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <TextBlock x:Name="statusIcon" Text="i" FontWeight="Bold" Foreground="{StaticResource AccentDark}" VerticalAlignment="Top"/>
+      <ScrollViewer Grid.Column="1" MaxHeight="70" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="status" Text="Ready" Foreground="{StaticResource Ink}" TextWrapping="Wrap"/></ScrollViewer>
+     </Grid>
+    </Border>
+    <Button x:Name="btnCancel" Grid.Column="1" Content="Close" Style="{StaticResource SecondaryButton}" MinWidth="90" Click="btnCancel_Click"/>
+    <Button x:Name="btnOk" Grid.Column="3" Content="Apply once" Style="{StaticResource PrimaryButton}" MinWidth="135" Click="btnOk_Click"/>
+   </Grid>
+  </Grid>
+ </Grid>
+ </Border>
+</Window>
