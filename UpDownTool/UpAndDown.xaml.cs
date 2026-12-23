@@ -29,11 +29,12 @@ namespace MEP_Coor_Element_ver1.UpDownTool
         public UpAndDown()
         {
             InitializeComponent();
-            cbbOption.ItemsSource = new[] { "Cut Up", "Cut Down", "Move Up", "Move Down" };
-            cbbAngle.ItemsSource = new[] { "45°", "90°", "Custom" };
+            cbbOption.ItemsSource = new[] { "Cut Up", "Cut Down", "Cut Left", "Cut Right" };
+            cbbAngle.ItemsSource = new[] { "45°", "90°", "30°", "60°", "Custom" };
             cbbMode.ItemsSource = new[] { "Once · return to settings", "Continuous · repeat until Esc" };
             cbbElevation.ItemsSource = new[] { "Relative offset · Up / Down", "Target centerline Z · internal origin" };
-            cbbOption.SelectedIndex = cbbAngle.SelectedIndex = cbbMode.SelectedIndex = cbbElevation.SelectedIndex = 0;
+            cbbOption.SelectedIndex = 1;
+            cbbAngle.SelectedIndex = cbbMode.SelectedIndex = cbbElevation.SelectedIndex = 0;
             SetElbowChoices(new List<ElbowChoice>(), "Click Advanced to read elbow types from the active model.");
             LoadSettings();
             handler = new MEPDuctCutEvent { window = this };
@@ -46,8 +47,9 @@ namespace MEP_Coor_Element_ver1.UpDownTool
         private static bool Number(string text, out double value) => double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value) && !double.IsNaN(value) && !double.IsInfinity(value);
         private bool TryGetAngle(out double angle)
         {
-            angle = cbbAngle.SelectedIndex == 1 ? 90 : 45;
-            if (cbbAngle.SelectedIndex == 2 && !Number(tbCustomAngle.Text, out angle)) return false;
+            angle = cbbAngle.SelectedIndex == 0 ? 45 : cbbAngle.SelectedIndex == 1 ? 90 :
+                cbbAngle.SelectedIndex == 2 ? 30 : cbbAngle.SelectedIndex == 3 ? 60 : 45;
+            if (cbbAngle.SelectedIndex == 4 && !Number(tbCustomAngle.Text, out angle)) return false;
             return angle > 0 && angle <= 90;
         }
         private void UpdatePreview()
@@ -56,9 +58,11 @@ namespace MEP_Coor_Element_ver1.UpDownTool
             bool move = option.StartsWith("Move"), target = cbbElevation.SelectedIndex == 1;
             double angle;
             bool validAngle = TryGetAngle(out angle);
-            customAnglePanel.Visibility = !move && cbbAngle.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+            customAnglePanel.Visibility = !move && cbbAngle.SelectedIndex == 4 ? Visibility.Visible : Visibility.Collapsed;
             targetPanel.Visibility = target ? Visibility.Visible : Visibility.Collapsed;
-            cbbAngle.IsEnabled = tbCustomAngle.IsEnabled = batchCut.IsEnabled = false;
+            cbbAngle.IsEnabled = !move;
+            tbCustomAngle.IsEnabled = !move && cbbAngle.SelectedIndex == 4;
+            batchCut.IsEnabled = false;
             tbClearance.IsEnabled = !move;
             useSelection.IsEnabled = autoFittings.IsEnabled = move;
             tbOffset.IsEnabled = !target;
@@ -71,8 +75,7 @@ namespace MEP_Coor_Element_ver1.UpDownTool
                 + (move ? "" : " · " + (validAngle ? angle.ToString("0.###", CultureInfo.CurrentCulture) + "°" : "Invalid angle"));
             previewLegend.Text = "Dashed = original · Color = result · Schematic only";
             btnOk.Content = cbbMode.SelectedIndex == 1 ? "Start continuous" : "Apply once";
-            hint.Text = move ? "Select routes; internal fittings can be added automatically. Existing connections are checked. Esc returns to settings."
-                : "Pick two points on a horizontal route. Batch projects those stations onto parallel routes. Preflight checks length; actual fitting placement is checked before applying.";
+            hint.Text = "Pick a straight Pipe/Duct, then choose Up/Down for Z or Left/Right for a side offset on XY. Select one or more primary obstacles.";
             // The elevation direction is unknown until a model reference is picked.
             img.Source = MEPSymbols.Create(Kind, option, validAngle ? angle : 45, target ? "Target Z " + tbTarget.Text : tbOffset.Text);
         }
@@ -101,7 +104,7 @@ namespace MEP_Coor_Element_ver1.UpDownTool
             { handler.Request = null; SetStatus("Revit is busy. Try again.", NoticeTone.Warning); return; }
             busy = true;
             btnOk.IsEnabled = btnCancel.IsEnabled = configurationPanel.IsEnabled = false;
-            SetStatus("Click a Pipe/Duct, then click its clash obstacle…");
+            SetStatus("Click a Pipe/Duct, then choose an offset direction and select the primary obstacle(s)…");
         }
         public void SetStatus(string text, NoticeTone tone = NoticeTone.Info)
         {
@@ -196,7 +199,7 @@ namespace MEP_Coor_Element_ver1.UpDownTool
             bool previous = ready; ready = false;
             try
             {
-                Index(root,"Operation",cbbOption,4); Index(root,"Angle",cbbAngle,3); Index(root,"Mode",cbbMode,2); Index(root,"Elevation",cbbElevation,2);
+                Index(root,"Operation",cbbOption,4); Index(root,"Angle",cbbAngle,5); Index(root,"Mode",cbbMode,2); Index(root,"Elevation",cbbElevation,2);
                 Numeric(root,"Offset",tbOffset,double.Epsilon,double.MaxValue); Numeric(root,"CustomAngle",tbCustomAngle,double.Epsilon,90);
                 Numeric(root,"Target",tbTarget,-double.MaxValue,double.MaxValue); Numeric(root,"Clearance",tbClearance,0,double.MaxValue);
                 Flag(root,"EnablePipe",enablePipe); Flag(root,"EnableConduit",enableConduit); Flag(root,"EnableTray",enableTray); Flag(root,"EnableDuct",enableDuct);

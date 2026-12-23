@@ -148,9 +148,9 @@ namespace MEP_Coor_Element_ver1
 
         // A separating plane certifies clearance even at the bends. This is
         // conservative for irregular obstacles. Never accept an uncertain gap.
-        private static bool HasGap(List<XYZ> route, List<XYZ> obstacle, XYZ axis, XYZ down)
+        private static bool HasGap(List<XYZ> route, List<XYZ> obstacle, XYZ axis, XYZ direction)
         {
-            foreach (var n in new[] { axis, -axis, down, (down + axis).Normalize(), (down - axis).Normalize() })
+            foreach (var n in new[] { axis, -axis, direction, (direction + axis).Normalize(), (direction - axis).Normalize() })
                 if (route.Min(p => p.DotProduct(n)) - obstacle.Max(p => p.DotProduct(n)) >= RoutePlan.Gap - 1e-9)
                     return true;
             return false;
@@ -189,23 +189,22 @@ namespace MEP_Coor_Element_ver1
             }
         }
 
-        internal static void Validate(List<ModelSpace> models, List<Element> route, Obstacle obstacle, XYZ axis, XYZ down,
+        internal static void Validate(List<ModelSpace> models, List<Element> route, IList<Obstacle> obstacles, XYZ axis, XYZ direction,
             HashSet<ElementId> ownedByNewRoute = null)
         {
-            var blocked = obstacle.Read();
-            var boundary = Points(blocked);
-            var ids = new HashSet<ElementId>(route.Select(e => e.Id));
+            if (obstacles == null || obstacles.Count == 0)
+                throw new InvalidOperationException("Chưa chọn vật cản chính.");
+            var blocked = obstacles.Select(o => o.Read()).ToList();
+            var boundaries = blocked.Select(Points).ToList();
             foreach (var item in route)
             {
                 var parts = Read(item);
-                if (Intersects(parts, blocked) || !HasGap(Points(parts), boundary, axis, down))
-                    throw new InvalidOperationException("Không xác nhận được khoảng hở 50 mm tại Id " + item.Id);
-                var hit = Collisions(models, parts, ids, obstacle, ownedByNewRoute).FirstOrDefault();
-                if (hit != null)
+                var routeBoundary = Points(parts);
+                for (int i = 0; i < blocked.Count; i++)
                 {
-                    string category = hit.Target.Category?.Name ?? "Unknown category";
-                    throw new InvalidOperationException("Tuyến mới Id " + item.Id + " va chạm với Id " +
-                        hit.Target.Id + " (" + category + ", " + hit.Target.Name + ") trong " + hit.Model.Label);
+                    if (Intersects(parts, blocked[i]) || !HasGap(routeBoundary, boundaries[i], axis, direction))
+                        throw new InvalidOperationException("Tuyến mới Id " + item.Id + " chưa né được vật cản chính Id " +
+                            obstacles[i].Target.Id + " với khoảng hở 50 mm.");
                 }
             }
         }

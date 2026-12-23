@@ -10,7 +10,7 @@ namespace MEP_Coor_Element_ver1.UpDownTool
  { return Create(kind, option, diagonal ? 45.0 : 90.0, offsetLabel); }
  public static DrawingImage Create(string kind, string option, double angleDegrees, string offsetLabel)
  {
- bool move = option.StartsWith("Move"), up = option.EndsWith("Up");
+ bool move = option.StartsWith("Move"), up = option.EndsWith("Up") || option.EndsWith("Left");
             var color = kind == "Auto" ? "#6F6044" : kind == "Duct" ? "#2563EB" : kind == "Pipe" ? "#059669" : kind == "Cable Tray" ? "#D97706" : "#7C3AED";
             var brush = (Brush)new BrushConverter().ConvertFromString(color);
             var drawing = new DrawingGroup();

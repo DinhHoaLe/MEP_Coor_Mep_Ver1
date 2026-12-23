@@ -28,43 +28,49 @@ namespace MEP_Coor_Element_ver1
                 var line = ((LocationCurve)source.Location).Curve as Line;
                 if (line == null) throw new InvalidOperationException("Chưa hỗ trợ tuyến cong.");
                 var models = ModelSpace.Load(doc);
-                var obstacle = PickObstacle(ui, source, models);
-                if (obstacle == null) return Result.Cancelled;
+                var obstacles = PickObstacle(ui, source, models);
+                if (obstacles == null || obstacles.Count == 0) return Result.Cancelled;
 
-                BuildRoute(doc, source, models, obstacle);
+                BuildRoute(doc, source, models, obstacles, null, "Cut Down");
                 return Result.Succeeded;
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
             catch (Exception ex) { message = ex.Message; return Result.Failed; }
         }
 
-        internal static void Apply(Document doc, MEPCurve source, List<ModelSpace> models, Obstacle obstacle,
-            Autodesk.Revit.DB.FamilySymbol elbow = null)
+        internal static void Apply(Document doc, MEPCurve source, List<ModelSpace> models, IList<Obstacle> obstacles,
+            Autodesk.Revit.DB.FamilySymbol elbow = null, string option = "Cut Down", double angle = 45)
         {
-            BuildRoute(doc, source, models, obstacle, elbow);
+            BuildRoute(doc, source, models, obstacles, elbow, option, angle);
         }
 
-        private static void BuildRoute(Document doc, MEPCurve source, List<ModelSpace> models, Obstacle obstacle,
-            Autodesk.Revit.DB.FamilySymbol elbow = null)
+        private static void BuildRoute(Document doc, MEPCurve source, List<ModelSpace> models, IList<Obstacle> obstacles,
+            Autodesk.Revit.DB.FamilySymbol elbow = null, string option = "Cut Down", double angle = 45)
         {
                 var line = ((LocationCurve)source.Location).Curve as Line;
                 if (line == null) throw new InvalidOperationException("Chưa hỗ trợ tuyến cong.");
                 XYZ origin = line.GetEndPoint(0), axis = line.Direction;
-                XYZ normal = axis * axis.Z - XYZ.BasisZ;
-                XYZ down = normal.Normalize();
+                XYZ offsetDirection = OffsetDirection(option, axis);
                 var original = ClashCheck.Read(source);
-                var blocked = obstacle.Read();
-                if (!ClashCheck.Intersects(original, blocked))
+                if (obstacles == null || obstacles.Count == 0 || !obstacles.Any(o => ClashCheck.Intersects(original, o.Read())))
                     throw new InvalidOperationException("Hai phần tử không giao khối.");
-                var points = ClashCheck.Points(blocked);
+                // Every explicitly selected obstacle is primary for this operation;
+                // unselected nearby clashes are intentionally left to later runs.
+                var activeObstacles = obstacles.ToList();
+                var points = activeObstacles.SelectMany(o => ClashCheck.Points(o.Read())).ToList();
                 Func<XYZ, double> station = p => (p - origin).DotProduct(axis);
-                Func<XYZ, double> depth = p => (p - origin).DotProduct(down);
+                Func<XYZ, double> depth = p => (p - origin).DotProduct(offsetDirection);
                 double radius = ClashCheck.Points(original).Max(p => Math.Abs(depth(p)));
                 var plan = new RoutePlan(line.Length, points.Min(station), points.Max(station),
-                    points.Max(depth), radius, normal.GetLength());
+                    points.Max(depth), radius, angle);
                 var cuts = plan.Cuts.Select(t => origin + axis * t).ToArray();
-                XYZ shift = down * plan.Offset;
-                var joints = new[] { cuts[0], cuts[1] + shift, cuts[2] + shift, cuts[3] };
+                XYZ shift = offsetDirection * plan.Offset;
+                var joints = plan.RightAngle
+                    ? new[] { cuts[0], cuts[1] }
+                    : new[] { cuts[0], cuts[1] + shift, cuts[2] + shift, cuts[3] };
+                var movePoints = plan.RightAngle
+                    ? new[] { new[] { cuts[0] + shift, cuts[1] + shift } }
+                    : new[] { new[] { cuts[0], cuts[1] + shift }, new[] { cuts[1] + shift, cuts[2] + shift }, new[] { cuts[2] + shift, cuts[3] } };
                 var links = Connections(source).ToList();
                 var connectedOwnerIds = new HashSet<ElementId>(links.Select(c => c.Owner));
                 // Existing endpoint fittings stay in place after the host curve
@@ -76,7 +82,7 @@ namespace MEP_Coor_Element_ver1
                         if (other.Owner.Id != source.Id && other.ConnectorType != ConnectorType.Logical)
                             endpointIds.Add(other.Owner.Id);
                 foreach (var link in links)
-                    if (station(link.Point) >= plan.Cuts[0] - Tolerance && station(link.Point) <= plan.Cuts[3] + Tolerance)
+                    if (station(link.Point) >= plan.Cuts[0] - Tolerance && station(link.Point) <= plan.Cuts[plan.Cuts.Length - 1] + Tolerance)
                         throw new InvalidOperationException("Có kết nối nhánh Id " + link.Owner + " trong vùng cần hạ. Giữ nguyên tuyến.");
                 var ends = new[] { origin, line.GetEndPoint(1) };
                 var type = source.GetTypeId();
@@ -90,20 +96,22 @@ namespace MEP_Coor_Element_ver1
                 {
                     tx.Start();
                     var segments = Split(doc, source, cuts, station);
-                    for (int i = 1; i <= 3; ++i)
+                    for (int i = 0; i < movePoints.Length; ++i)
                     {
-                        var location = (LocationCurve)segments[i].Location;
+                        var location = (LocationCurve)segments[i + 1].Location;
                         bool forward = station(location.Curve.GetEndPoint(0)) < station(location.Curve.GetEndPoint(1));
-                        location.Curve = forward ? Line.CreateBound(joints[i-1], joints[i]) : Line.CreateBound(joints[i], joints[i-1]);
+                        location.Curve = forward ? Line.CreateBound(movePoints[i][0], movePoints[i][1]) : Line.CreateBound(movePoints[i][1], movePoints[i][0]);
                     }
                     doc.Regenerate();
                     var route = segments.Cast<Element>().ToList();
+                    var fittings = new List<FamilyInstance>();
                     for (int i = 0; i < joints.Length; ++i)
                     {
                         using (var scope = new ElbowRouting.Scope(doc, segments[i], elbow))
                         {
                             var fitting = doc.Create.NewElbowFitting(EndAt(segments[i], joints[i]), EndAt(segments[i+1], joints[i]));
-                            if (fitting == null) throw new InvalidOperationException("Không tạo được co 45°.");
+                            if (fitting == null) throw new InvalidOperationException("Không tạo được co " + angle.ToString("0.###") + "°.");
+                            fittings.Add(fitting);
                             route.Add(fitting);
                             doc.Regenerate();
                         }
@@ -129,15 +137,15 @@ namespace MEP_Coor_Element_ver1
                         catch (Autodesk.Revit.Exceptions.ArgumentException) { }
                     }
                     EndAt(segments[0], ends[0]);
-                    EndAt(segments[4], ends[1]);
+                    EndAt(segments[segments.Count - 1], ends[1]);
                     var current = segments.SelectMany(Connections).ToList();
                     foreach (var link in links)
                         if (!current.Any(c => c.Owner == link.Owner && c.Point.DistanceTo(link.Point) < Tolerance))
                             throw new InvalidOperationException("Không giữ được kết nối với Id " + link.Owner);
-                    for (int i = 0; i < 4; ++i)
-                        if (!Connections(segments[i]).Any(c => c.Owner == route[5+i].Id) ||
-                            !Connections(segments[i+1]).Any(c => c.Owner == route[5+i].Id))
-                            throw new InvalidOperationException("Co chưa nối kín tại Id " + route[5+i].Id);
+                    for (int i = 0; i < fittings.Count; ++i)
+                        if (!Connections(segments[i]).Any(c => c.Owner == fittings[i].Id) ||
+                            !Connections(segments[i+1]).Any(c => c.Owner == fittings[i].Id))
+                            throw new InvalidOperationException("Co chưa nối kín tại Id " + fittings[i].Id);
                     foreach (var segment in segments)
                     {
                         if (segment.GetTypeId() != type || !profile.Equals(Size(Ends(segment).First())))
@@ -155,39 +163,85 @@ namespace MEP_Coor_Element_ver1
                     }
                     ownedIds.UnionWith(connectedOwnerIds);
                     ownedIds.UnionWith(endpointIds);
-                    ClashCheck.Validate(models, route, obstacle, axis, down, ownedIds);
+                    ClashCheck.Validate(models, route, activeObstacles, axis, offsetDirection, ownedIds);
                     if (tx.Commit() != TransactionStatus.Committed)
                         throw new InvalidOperationException("Revit chưa xác nhận thay đổi.");
                 }
         }
 
-        private static Obstacle PickObstacle(UIDocument ui, MEPCurve source, List<ModelSpace> models)
+        private static XYZ OffsetDirection(string option, XYZ axis)
         {
-            bool linked = false;
-            if (models.Count > 1)
+            if (string.IsNullOrEmpty(option)) option = "Cut Down";
+            XYZ direction;
+            if (option.EndsWith("Up", StringComparison.OrdinalIgnoreCase) ||
+                option.EndsWith("Down", StringComparison.OrdinalIgnoreCase))
             {
-                using (var dialog = new TaskDialog("MEP Clash"))
+                direction = XYZ.BasisZ - axis * axis.DotProduct(XYZ.BasisZ);
+                if (direction.GetLength() < 1e-8)
+                    throw new InvalidOperationException("Ống/duct đứng không thể né theo Up/Down; hãy chọn Left/Right.");
+                direction = direction.Normalize();
+                if (option.EndsWith("Down", StringComparison.OrdinalIgnoreCase)) direction = -direction;
+                return direction;
+            }
+            if (option.EndsWith("Left", StringComparison.OrdinalIgnoreCase) ||
+                option.EndsWith("Right", StringComparison.OrdinalIgnoreCase))
+            {
+                XYZ planAxis = new XYZ(axis.X, axis.Y, 0);
+                if (planAxis.GetLength() < 1e-8)
+                    throw new InvalidOperationException("Ống/duct đứng không có hướng Left/Right trên mặt XY.");
+                planAxis = planAxis.Normalize();
+                direction = XYZ.BasisZ.CrossProduct(planAxis);
+                direction = direction - axis * direction.DotProduct(axis);
+                if (direction.GetLength() < 1e-8)
+                    throw new InvalidOperationException("Không xác định được hướng né ngang trên mặt XY.");
+                direction = direction.Normalize();
+                if (option.EndsWith("Right", StringComparison.OrdinalIgnoreCase)) direction = -direction;
+                return direction;
+            }
+            throw new InvalidOperationException("Hướng né không hợp lệ: " + option);
+        }
+
+        internal static List<Obstacle> PickObstacle(UIDocument ui, MEPCurve source, List<ModelSpace> models)
+        {
+            var first = ui.Selection.PickObject(ObjectType.Element,
+                "Click a primary obstacle in the host model, or click a Revit Link to select obstacles inside it.");
+            var element = ui.Document.GetElement(first.ElementId);
+            var linkInstance = element as RevitLinkInstance;
+            var result = new List<Obstacle>();
+            if (linkInstance != null)
+            {
+                var picks = ui.Selection.PickObjects(ObjectType.LinkedElement,
+                    "Select one or more primary obstacles inside the clicked Revit Link, then click Finish.");
+                foreach (var pick in picks)
                 {
-                    dialog.MainInstruction = "Vật cản nằm ở đâu?";
-                    dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Mô hình hiện tại");
-                    dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "Revit Link trực tiếp");
-                    if (models.Any(m => m.Depth > 1))
-                        dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink3, "Nested Link – tìm các phần tử giao với tuyến");
-                    dialog.CommonButtons = TaskDialogCommonButtons.Cancel;
-                    var result = dialog.Show();
-                    if (result == TaskDialogResult.CommandLink3) return PickNested(source, models);
-                    if (result == TaskDialogResult.CommandLink2) linked = true;
-                    else if (result != TaskDialogResult.CommandLink1) return null;
+                    var model = ModelSpace.FindPlacement(models, pick);
+                    if (model == null || (model.InstanceId != linkInstance.Id && model.RootInstanceId != linkInstance.Id)) continue;
+                    var target = model.Document.GetElement(pick.LinkedElementId);
+                    if (target != null && !(target is RevitLinkInstance)) result.Add(new Obstacle(model, target));
                 }
             }
-            var pick = ui.Selection.PickObject(linked ? ObjectType.LinkedElement : ObjectType.Element,
-                linked ? "Chọn phần tử làm vật cản trong Revit Link" : "Chọn vật cản trong mô hình hiện tại");
-            var model = linked ? models.FirstOrDefault(m => m.Depth == 1 && m.InstanceId == pick.ElementId) : models[0];
-            if (model == null) throw new InvalidOperationException("Không đọc được Revit Link đã chọn.");
-            var target = model.Document.GetElement(linked ? pick.LinkedElementId : pick.ElementId);
-            if (target == null || target is RevitLinkInstance || (!linked && target.Id == source.Id))
-                throw new InvalidOperationException("Hãy chọn một vật cản riêng lẻ trong mô hình hiện tại hoặc link đã tải trực tiếp.");
-            return new Obstacle(model, target);
+            else
+            {
+                if (element == null || element.Id == source.Id)
+                    throw new InvalidOperationException("Hãy click một vật cản khác element cần chỉnh.");
+                result.Add(new Obstacle(models[0], element));
+                try
+                {
+                    var more = ui.Selection.PickObjects(ObjectType.Element,
+                        "Select any additional primary obstacles in the host model, then click Finish. Press Esc to use the first obstacle only.");
+                    foreach (var pick in more)
+                    {
+                        var target = ui.Document.GetElement(pick.ElementId);
+                        if (target != null && target.Id != source.Id && !(target is RevitLinkInstance))
+                            result.Add(new Obstacle(models[0], target));
+                    }
+                }
+                catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+                {
+                    // Esc ends optional multi-selection while keeping the first picked obstacle.
+                }
+            }
+            return result.GroupBy(o => o.Model.Label + "|" + o.Target.Id.IntegerValue).Select(g => g.First()).ToList();
         }
 
         private static Obstacle PickNested(MEPCurve source, List<ModelSpace> models)

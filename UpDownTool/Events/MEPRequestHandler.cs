@@ -15,6 +15,7 @@ namespace MEP_Coor_Element_ver1.UpDownTool.DuctCutEvent
     public sealed class MEPRequest
     {
         public string Option { get; }
+        public double Angle { get; }
         public bool Continuous { get; }
         public bool Preview { get; }
         public Dictionary<string,string> Elbows { get; }
@@ -24,7 +25,7 @@ namespace MEP_Coor_Element_ver1.UpDownTool.DuctCutEvent
             double target = 0, double clearance = 25, string[] enabledKinds = null,
             Dictionary<string,string> elbows = null)
         {
-            Option = option; Continuous = continuous; Preview = preview;
+            Option = option; Angle = angle; Continuous = continuous; Preview = preview;
             Elbows = elbows == null ? new Dictionary<string,string>() : new Dictionary<string,string>(elbows);
         }
     }
@@ -68,32 +69,10 @@ namespace MEP_Coor_Element_ver1.UpDownTool.DuctCutEvent
                         if (!(source is Pipe || source is Duct) || source.Pinned || !(((LocationCurve)source.Location).Curve is Line))
                             throw new InvalidOperationException("Click an unpinned straight Pipe or Duct.");
 
-                        var obstacleRef = ui.Selection.PickObject(ObjectType.Element,
-                            "Click the clash obstacle in the active model or a Revit Link.");
                         var models = ModelSpace.Load(doc);
-                        Obstacle obstacle = null;
-                        if (obstacleRef.LinkedElementId == ElementId.InvalidElementId)
-                        {
-                            var target = doc.GetElement(obstacleRef.ElementId);
-                            if (target != null && target.Id != source.Id)
-                                obstacle = new Obstacle(models[0], target);
-                        }
-                        else
-                        {
-                            var placement = ModelSpace.FindPlacement(models, obstacleRef);
-                            if (placement != null)
-                            {
-                                var target = placement.Document.GetElement(obstacleRef.LinkedElementId);
-                                if (target != null) obstacle = new Obstacle(placement, target);
-                            }
-                        }
-                        if (obstacle == null && obstacleRef.LinkedElementId != ElementId.InvalidElementId)
-                        {
-                            var hits = models.Where(m => m.Depth > 1)
-                                .SelectMany(m => ClashCheck.Collisions(new[] { m }, ClashCheck.Read(source))).ToList();
-                            obstacle = hits.FirstOrDefault(h => h.Target.Id == obstacleRef.LinkedElementId);
-                        }
-                        if (obstacle == null) throw new InvalidOperationException("Could not identify that loaded link placement. Click a visible element in a direct or nested link.");
+                        var obstacles = Class1.PickObstacle(ui, source, models);
+                        if (obstacles == null || obstacles.Count == 0)
+                            throw new InvalidOperationException("No valid primary obstacle was selected.");
 
                         bool applied;
                         using (var group = new TransactionGroup(doc, "MEP Clash Avoidance"))
@@ -103,8 +82,8 @@ namespace MEP_Coor_Element_ver1.UpDownTool.DuctCutEvent
                             {
                                 string key;
                                 request.Elbows.TryGetValue(ElbowRouting.Kind(source), out key);
-                                Class1.Apply(doc, source, models, obstacle,
-                                    ElbowRouting.Resolve(doc, ElbowRouting.Kind(source), key));
+                                Class1.Apply(doc, source, models, obstacles,
+                                    ElbowRouting.Resolve(doc, ElbowRouting.Kind(source), key), request.Option, request.Angle);
                                 ui.RefreshActiveView();
                                 applied = !request.Preview || ToolDialog.Present(new WindowInteropHelper(window).Owner,
                                     "Review the model preview", "Review the clash avoidance result in the active view.",

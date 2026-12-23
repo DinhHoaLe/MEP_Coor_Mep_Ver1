@@ -46,7 +46,4 @@
     <Page Include="UpDownTool\UpAndDown.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
-  <Import Project="$(MSBuildFrameworkToolsPath)\Microsoft.WinFx.targets" Condition="Exists('$(MSBuildFrameworkToolsPath)\Microsoft.WinFx.targets')" />
-<Import Project="$(MSBuildToolsPath)\Microsoft.WinFx.targets" Condition="Exists('$(MSBuildToolsPath)\Microsoft.WinFx.targets')" />
-  <Import Project="$(MSBuildToolsPath)\Microsoft.WinFx.targets" Condition="false" />
 </Project>
